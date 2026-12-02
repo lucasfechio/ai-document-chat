@@ -6,12 +6,14 @@ import { PDFParse } from 'pdf-parse';
 
 import { PrismaService } from '../database/prisma.service';
 import { ChunkingService } from './chunking.service';
+import { EmbeddingsService } from './embeddings.service';
 
 @Injectable()
 export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly chunkingService: ChunkingService,
+    private readonly embeddingsService: EmbeddingsService,
   ) {}
 
   async upload(file: Express.Multer.File) {
@@ -83,6 +85,10 @@ export class DocumentsService {
         chunkIndex: chunk.chunkIndex,
       })),
     });
+
+    const embeddingResult = await this.embeddingsService.generateAndSave(
+      document.id,
+    );
 
     await this.prisma.document.update({
       where: {
