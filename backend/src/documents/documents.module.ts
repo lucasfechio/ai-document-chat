@@ -13,5 +13,6 @@ import { RetrievalService } from './retrieval.service';
     EmbeddingsService,
     RetrievalService,
   ],
+  exports: [RetrievalService],
 })
 export class DocumentsModule {}
