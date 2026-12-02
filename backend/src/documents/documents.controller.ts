@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  Body,
   Controller,
+  Param,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -8,10 +10,14 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { DocumentsService } from './documents.service';
+import { RetrievalService } from './retrieval.service';
 
 @Controller('documents')
 export class DocumentsController {
-  constructor(private readonly documentsService: DocumentsService) {}
+  constructor(
+    private readonly documentsService: DocumentsService,
+    private readonly retrievalService: RetrievalService,
+  ) {}
 
   @Post('upload')
   @UseInterceptors(
@@ -38,5 +44,13 @@ export class DocumentsController {
     }
 
     return this.documentsService.upload(file);
+  }
+
+  @Post(':documentId/search')
+  async search(
+    @Param('documentId') documentId: string,
+    @Body('question') question: string,
+  ) {
+    return this.retrievalService.search(documentId, question);
   }
 }
