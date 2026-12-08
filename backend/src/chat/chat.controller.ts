@@ -7,9 +7,9 @@ export class ChatController {
 
   @Post()
   async ask(
-    @Body('documentId') documentId: string,
+    @Body('conversationId') conversationId: string,
     @Body('question') question: string,
   ) {
-    return this.chatService.ask(documentId, question);
+    return this.chatService.ask(conversationId, question);
   }
 }

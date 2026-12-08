@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { ConversationsService } from '../conversations/conversations.service';
 import { RetrievalService } from '../documents/retrieval.service';
 
 @Injectable()
@@ -11,6 +14,8 @@ export class ChatService {
 
   constructor(
     private readonly retrievalService: RetrievalService,
+    private readonly conversationsService: ConversationsService,
+    private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {
     this.genAI = new GoogleGenAI({
@@ -18,53 +23,126 @@ export class ChatService {
     });
   }
 
-  async ask(documentId: string, question: string) {
-    // 1. Recuperar os chunks mais relevantes
-    const chunks = await this.retrievalService.search(documentId, question, 5);
-
-    if (!chunks.length) {
-      return {
-        answer: 'Não encontrei informações relevantes no documento.',
-        sources: [],
-      };
+  async ask(conversationId: string, question: string) {
+    if (!conversationId || !question?.trim()) {
+      throw new BadRequestException(
+        'conversationId e question são obrigatórios.',
+      );
     }
 
-    // 2. Montar o contexto
-    const context = chunks
-      .map((chunk, index) => `[Trecho ${index + 1}]\n${chunk.content}`)
-      .join('\n\n');
+    // 1. Recuperar a conversa e seus documentos
+    const conversation =
+      await this.conversationsService.findOne(conversationId);
 
-    // 3. Instruir o Gemini a responder usando o contexto
-    const prompt = `
-            Você é um assistente especializado em responder perguntas sobre documentos.
+    const documents = conversation.documents
+      .map((item) => item.document)
+      .filter((document) => document.status === 'COMPLETED');
 
-            Siga rigorosamente estas instruções:
-            - Responda utilizando somente as informações presentes no contexto.
-            - Não invente informações.
-            - Se a resposta não estiver no contexto, informe que não encontrou essa informação no documento.
-            - Responda em português brasileiro.
-            - Seja claro e objetivo.
+    if (!documents.length) {
+      throw new BadRequestException(
+        'A conversa não possui documentos processados.',
+      );
+    }
 
-            CONTEXTO:
-            ${context}
+    // 2. Salvar a pergunta do usuário
+    await this.prisma.message.create({
+      data: {
+        conversationId,
+        role: 'USER',
+        content: question.trim(),
+      },
+    });
 
-            PERGUNTA:
-            ${question}
-        `;
+    // 3. Buscar chunks em todos os documentos da conversa
+    const searchResults = await Promise.all(
+      documents.map(async (document) => {
+        const chunks = await this.retrievalService.search(
+          document.id,
+          question,
+          5,
+        );
 
-    // 4. Gerar resposta
-    const response = await this.genAI.models.generateContent({
-      model: this.model,
-      contents: prompt,
+        return chunks.map((chunk) => ({
+          ...chunk,
+          documentId: document.id,
+          fileName: document.fileName,
+        }));
+      }),
+    );
+
+    // 4. Selecionar os cinco chunks mais relevantes
+    const chunks = searchResults
+      .flat()
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, 5);
+
+    let answer: string;
+
+    if (!chunks.length) {
+      answer = 'Não encontrei informações relevantes nos documentos.';
+    } else {
+      // 5. Montar o contexto
+      const context = chunks
+        .map(
+          (chunk, index) =>
+            `[Trecho ${index + 1} - Documento: ${chunk.fileName}]\n${chunk.content}`,
+        )
+        .join('\n\n');
+
+      const prompt = `
+        Você é um assistente especializado em responder perguntas sobre documentos.
+
+        Siga rigorosamente estas instruções:
+        - Responda utilizando somente as informações presentes no contexto.
+        - Não invente informações.
+        - Se a resposta não estiver no contexto, informe que não encontrou essa informação nos documentos.
+        - Responda em português brasileiro.
+        - Seja claro e objetivo.
+
+        CONTEXTO:
+        ${context}
+
+        PERGUNTA:
+        ${question}
+      `;
+
+      // 6. Gerar resposta
+      const response = await this.genAI.models.generateContent({
+        model: this.model,
+        contents: prompt,
+      });
+
+      answer = response.text || 'Não foi possível gerar uma resposta.';
+    }
+
+    // 7. Preparar fontes
+    const sources = chunks.map((chunk) => ({
+      documentId: chunk.documentId,
+      fileName: chunk.fileName,
+      chunkIndex: chunk.chunkIndex,
+      content: chunk.content,
+      similarity: chunk.similarity,
+    }));
+
+    // 8. Salvar resposta do assistente
+    await this.prisma.message.create({
+      data: {
+        conversationId,
+        role: 'ASSISTANT',
+        content: answer,
+        sources: sources as Prisma.InputJsonValue,
+      },
+    });
+
+    // 9. Atualizar data da conversa
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
     });
 
     return {
-      answer: response.text || 'Não foi possível gerar uma resposta.',
-      sources: chunks.map((chunk) => ({
-        chunkIndex: chunk.chunkIndex,
-        content: chunk.content,
-        similarity: chunk.similarity,
-      })),
+      answer,
+      sources,
     };
   }
 }
