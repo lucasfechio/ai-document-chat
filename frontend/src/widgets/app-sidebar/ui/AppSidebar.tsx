@@ -1,6 +1,8 @@
 import {
   Alert,
   Box,
+  Button,
+  Checkbox,
   CircularProgress,
   Divider,
   List,
@@ -10,14 +12,49 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
+import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined'
 
 import { useDocuments } from '../../../features/get-documents'
+import { useDocumentSelection } from '../../../features/select-documents'
+import { useCreateConversation } from '../../../features/create-conversation'
 import { DocumentUpload } from '../../../features/upload-document'
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  activeConversationId: string | null
+  onConversationCreated: (conversationId: string) => void
+}
+
+export function AppSidebar({
+  activeConversationId,
+  onConversationCreated,
+}: AppSidebarProps) {
   const { data: documents = [], isLoading, isError } = useDocuments()
+
+  const { selectedDocumentIds, toggleDocument, clearSelection, isSelected } =
+    useDocumentSelection()
+
+  const createConversationMutation = useCreateConversation()
+
+  const hasActiveConversation = Boolean(activeConversationId)
+
+  function handleCreateConversation() {
+    if (selectedDocumentIds.length === 0) return
+
+    createConversationMutation.mutate(
+      {
+        documentIds: selectedDocumentIds,
+      },
+      {
+        onSuccess: (conversation) => {
+          clearSelection()
+          onConversationCreated(conversation.id)
+        },
+      },
+    )
+  }
 
   return (
     <Box
@@ -25,7 +62,7 @@ export function AppSidebar() {
       sx={{
         width: 280,
         minWidth: 280,
-        height: '100%',
+        height: '100vh',
         display: 'flex',
         flexDirection: 'column',
         borderRight: 1,
@@ -53,7 +90,7 @@ export function AppSidebar() {
 
       <Divider />
 
-      {/* Documents */}
+      {/* Documents Header */}
       <Box sx={{ px: 2, pt: 2, pb: 1 }}>
         <Stack
           direction="row"
@@ -70,8 +107,19 @@ export function AppSidebar() {
             {documents.length}
           </Typography>
         </Stack>
+
+        {selectedDocumentIds.length > 0 && (
+          <Typography
+            variant="caption"
+            color="primary"
+            sx={{ display: 'block', mt: 0.5 }}
+          >
+            {selectedDocumentIds.length} documento(s) selecionado(s)
+          </Typography>
+        )}
       </Box>
 
+      {/* Documents List */}
       <Box sx={{ flex: 1, overflowY: 'auto', px: 1 }}>
         {isLoading && (
           <Stack
@@ -117,38 +165,58 @@ export function AppSidebar() {
 
         {!isLoading && !isError && documents.length > 0 && (
           <List disablePadding>
-            {documents.map((document) => (
-              <ListItemButton
-                key={document.id}
-                sx={{
-                  borderRadius: 1,
-                  mb: 0.5,
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  <InsertDriveFileOutlinedIcon
-                    fontSize="small"
-                    color="action"
-                  />
-                </ListItemIcon>
+            {documents.map((document) => {
+              const selected = isSelected(document.id)
+              const disabled = document.status !== 'COMPLETED'
 
-                <ListItemText
-                  primary={document.fileName}
-                  secondary={`${document.chunks} chunks`}
-                  slotProps={{
-                    primary: {
-                      component: 'span',
-                      variant: 'body2',
-                      noWrap: true,
-                    },
-                    secondary: {
-                      component: 'span',
-                      variant: 'caption',
-                    },
+              return (
+                <ListItemButton
+                  key={document.id}
+                  selected={selected}
+                  disabled={disabled}
+                  onClick={() => toggleDocument(document.id)}
+                  sx={{
+                    borderRadius: 1,
+                    mb: 0.5,
                   }}
-                />
-              </ListItemButton>
-            ))}
+                >
+                  <ListItemIcon sx={{ minWidth: 36 }}>
+                    <Checkbox
+                      checked={selected}
+                      size="small"
+                      tabIndex={-1}
+                      disableRipple
+                      readOnly
+                    />
+                  </ListItemIcon>
+
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <InsertDriveFileOutlinedIcon
+                      fontSize="small"
+                      color="action"
+                    />
+                  </ListItemIcon>
+
+                  <ListItemText
+                    primary={document.fileName}
+                    secondary={
+                      disabled ? document.status : `${document.chunks} chunks`
+                    }
+                    slotProps={{
+                      primary: {
+                        component: 'span',
+                        variant: 'body2',
+                        noWrap: true,
+                      },
+                      secondary: {
+                        component: 'span',
+                        variant: 'caption',
+                      },
+                    }}
+                  />
+                </ListItemButton>
+              )
+            })}
           </List>
         )}
       </Box>
@@ -157,8 +225,45 @@ export function AppSidebar() {
 
       {/* Footer */}
       <Box sx={{ p: 2 }}>
-        <Typography variant="caption" color="text.secondary">
-          AI Document Chat
+        {createConversationMutation.isError && (
+          <Alert severity="error" sx={{ mb: 1 }}>
+            Não foi possível criar a conversa.
+          </Alert>
+        )}
+
+        <Button
+          fullWidth
+          variant="contained"
+          startIcon={
+            createConversationMutation.isPending ? (
+              <CircularProgress size={18} color="inherit" />
+            ) : (
+              <AddCommentOutlinedIcon />
+            )
+          }
+          disabled={
+            selectedDocumentIds.length === 0 ||
+            createConversationMutation.isPending
+          }
+          onClick={handleCreateConversation}
+        >
+          {createConversationMutation.isPending
+            ? 'Criando conversa...'
+            : hasActiveConversation
+              ? 'Nova conversa'
+              : 'Iniciar conversa'}
+        </Button>
+
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            display: 'block',
+            textAlign: 'center',
+            mt: 1,
+          }}
+        >
+          Selecione documentos para iniciar uma conversa.
         </Typography>
       </Box>
     </Box>
