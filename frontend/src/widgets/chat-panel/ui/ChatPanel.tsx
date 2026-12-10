@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+
 import {
   Alert,
+  Avatar,
   Box,
   CircularProgress,
   IconButton,
@@ -11,14 +13,11 @@ import {
 } from '@mui/material'
 
 import SendIcon from '@mui/icons-material/Send'
-import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined'
-import PersonOutlineIcon from '@mui/icons-material/PersonOutlineOutlined'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 
+import { useConversation } from '../../../features/get-conversation'
 import { useSendMessage } from '../../../features/send-message'
-
-interface ChatPanelProps {
-  conversationId: string | null
-}
 
 interface ChatMessage {
   id: string
@@ -27,25 +26,58 @@ interface ChatMessage {
   sources?: unknown[]
 }
 
+interface Source {
+  fileName?: string
+  content?: string
+  similarity?: number
+}
+
+interface ChatPanelProps {
+  conversationId: string | null
+}
+
 export function ChatPanel({ conversationId }: ChatPanelProps) {
-  const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [question, setQuestion] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
-  const sendMessageMutation = useSendMessage()
+  const sendMessage = useSendMessage()
 
-  const hasActiveConversation = Boolean(conversationId)
+  const {
+    data: conversation,
+    isLoading: isLoadingConversation,
+    isError: isConversationError,
+  } = useConversation(conversationId)
 
   useEffect(() => {
-    setMessages([])
-    setQuestion('')
-  }, [conversationId])
-
-  async function handleSubmit() {
-    const trimmedQuestion = question.trim()
-
-    if (!trimmedQuestion || !conversationId || sendMessageMutation.isPending) {
+    if (!conversationId) {
+      setMessages([])
       return
     }
+
+    if (conversation?.id === conversationId) {
+      setMessages(
+        conversation.messages.map((message) => ({
+          id: message.id,
+          role: message.role,
+          content: message.content,
+          sources: message.sources ?? [],
+        })),
+      )
+    }
+  }, [conversationId, conversation])
+
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const trimmedQuestion = question.trim()
+
+    if (!trimmedQuestion || !conversationId || sendMessage.isPending) {
+      return
+    }
+
+    setError(null)
+    setQuestion('')
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -53,11 +85,10 @@ export function ChatPanel({ conversationId }: ChatPanelProps) {
       content: trimmedQuestion,
     }
 
-    setMessages((current) => [...current, userMessage])
-    setQuestion('')
+    setMessages((previous) => [...previous, userMessage])
 
     try {
-      const response = await sendMessageMutation.mutateAsync({
+      const response = await sendMessage.mutateAsync({
         conversationId,
         question: trimmedQuestion,
       })
@@ -66,264 +97,372 @@ export function ChatPanel({ conversationId }: ChatPanelProps) {
         id: crypto.randomUUID(),
         role: 'ASSISTANT',
         content: response.answer,
-        sources: response.sources,
+        sources: response.sources ?? [],
       }
 
-      setMessages((current) => [...current, assistantMessage])
-    } catch (error) {
-      console.error('Erro ao enviar mensagem:', error)
+      setMessages((previous) => [...previous, assistantMessage])
+    } catch {
+      setError('Não foi possível enviar sua mensagem. Tente novamente.')
+      setQuestion(trimmedQuestion)
     }
+  }
+
+  function renderSources(sources?: unknown[]) {
+    if (!sources?.length) return null
+
+    return (
+      <Stack sx={{ gap: 1, mt: 2 }}>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ fontWeight: 600 }}
+        >
+          Fontes utilizadas
+        </Typography>
+
+        {sources.map((item, index) => {
+          if (!item || typeof item !== 'object') return null
+
+          const source = item as Source
+
+          return (
+            <Paper
+              key={index}
+              variant="outlined"
+              sx={{
+                p: 1.5,
+                borderRadius: 2,
+                bgcolor: 'background.default',
+              }}
+            >
+              {source.fileName && (
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  {source.fileName}
+                </Typography>
+              )}
+
+              {typeof source.content === 'string' && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ mt: 0.5 }}
+                >
+                  {source.content}
+                </Typography>
+              )}
+
+              {typeof source.similarity === 'number' && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: 'block', mt: 0.5 }}
+                >
+                  Relevância: {(source.similarity * 100).toFixed(1)}%
+                </Typography>
+              )}
+            </Paper>
+          )
+        })}
+      </Stack>
+    )
+  }
+
+  if (!conversationId) {
+    return (
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          p: 3,
+        }}
+      >
+        <Stack
+          sx={{
+            gap: 2,
+            alignItems: 'center',
+            textAlign: 'center',
+          }}
+        >
+          <Avatar
+            sx={{
+              width: 64,
+              height: 64,
+              bgcolor: 'primary.light',
+              color: 'primary.main',
+            }}
+          >
+            <AutoAwesomeOutlinedIcon fontSize="large" />
+          </Avatar>
+
+          <Typography variant="h5" sx={{ fontWeight: 700 }}>
+            Converse com seus documentos
+          </Typography>
+
+          <Typography color="text.secondary" sx={{ maxWidth: 420 }}>
+            Selecione documentos na barra lateral e inicie uma conversa para
+            fazer perguntas e encontrar informações nos seus arquivos.
+          </Typography>
+        </Stack>
+      </Box>
+    )
+  }
+
+  if (isLoadingConversation) {
+    return (
+      <Box
+        sx={{
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <CircularProgress />
+      </Box>
+    )
+  }
+
+  if (isConversationError) {
+    return (
+      <Box sx={{ flex: 1, p: 3 }}>
+        <Alert severity="error">Não foi possível carregar esta conversa.</Alert>
+      </Box>
+    )
   }
 
   return (
     <Box
       sx={{
         flex: 1,
+        minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         height: '100vh',
-        minWidth: 0,
-        p: 3,
       }}
     >
-      {!hasActiveConversation ? (
+      {/* Mensagens */}
+      <Box
+        sx={{
+          flex: 1,
+          overflowY: 'auto',
+          px: { xs: 2, md: 4 },
+          py: 3,
+        }}
+      >
         <Stack
           sx={{
-            flex: 1,
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
+            gap: 3,
+            maxWidth: 850,
+            width: '100%',
+            mx: 'auto',
           }}
         >
-          <Typography variant="h4" sx={{ fontWeight: 700 }} gutterBottom>
-            Converse com seus documentos
-          </Typography>
-
-          <Typography color="text.secondary">
-            Selecione seus documentos na barra lateral e inicie uma conversa.
-          </Typography>
-        </Stack>
-      ) : (
-        <>
-          {/* Messages */}
-          <Box
-            sx={{
-              flex: 1,
-              overflowY: 'auto',
-              width: '100%',
-              maxWidth: 800,
-              mx: 'auto',
-              pb: 3,
-            }}
-          >
-            {messages.length === 0 && (
-              <Stack
-                sx={{
-                  height: '100%',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                }}
-              >
-                <SmartToyOutlinedIcon
-                  sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }}
-                />
-
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                  Como posso ajudar?
-                </Typography>
-
-                <Typography color="text.secondary">
-                  Faça uma pergunta sobre os documentos selecionados.
-                </Typography>
-              </Stack>
-            )}
-
-            <Stack spacing={3}>
-              {messages.map((message) => {
-                const isUser = message.role === 'USER'
-
-                return (
-                  <Stack
-                    key={message.id}
-                    direction="row"
-                    spacing={1.5}
-                    sx={{
-                      alignItems: 'flex-start',
-                      justifyContent: isUser ? 'flex-end' : 'flex-start',
-                    }}
-                  >
-                    {!isUser && (
-                      <SmartToyOutlinedIcon color="primary" sx={{ mt: 1 }} />
-                    )}
-
-                    <Box sx={{ maxWidth: '85%' }}>
-                      <Paper
-                        elevation={0}
-                        sx={{
-                          p: 2,
-                          borderRadius: 2,
-                          bgcolor: isUser ? 'primary.main' : 'background.paper',
-                          color: isUser
-                            ? 'primary.contrastText'
-                            : 'text.primary',
-                          border: isUser ? 0 : 1,
-                          borderColor: 'divider',
-                        }}
-                      >
-                        <Typography
-                          variant="body1"
-                          sx={{ whiteSpace: 'pre-wrap' }}
-                        >
-                          {message.content}
-                        </Typography>
-                      </Paper>
-
-                      {!isUser && message.sources?.length ? (
-                        <Box sx={{ mt: 1 }}>
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ fontWeight: 700 }}
-                          >
-                            Fontes utilizadas ({message.sources.length})
-                          </Typography>
-
-                          {message.sources.map((source, index) => {
-                            const item = source as Record<string, unknown>
-
-                            return (
-                              <Paper
-                                key={index}
-                                variant="outlined"
-                                sx={{ p: 1.5, mt: 1 }}
-                              >
-                                <Typography
-                                  variant="caption"
-                                  color="primary"
-                                  sx={{ fontWeight: 700 }}
-                                >
-                                  {String(
-                                    item.fileName ?? `Fonte ${index + 1}`,
-                                  )}
-                                </Typography>
-                                {typeof item.content === 'string' && (
-                                  <Typography
-                                    variant="body2"
-                                    color="text.secondary"
-                                    sx={{ mt: 0.5 }}
-                                  >
-                                    {item.content}
-                                  </Typography>
-                                )}
-
-                                {item.similarity !== undefined && (
-                                  <Typography
-                                    variant="caption"
-                                    color="text.secondary"
-                                  >
-                                    Similaridade:{' '}
-                                    {(Number(item.similarity) * 100).toFixed(1)}
-                                    %
-                                  </Typography>
-                                )}
-                              </Paper>
-                            )
-                          })}
-                        </Box>
-                      ) : null}
-                    </Box>
-
-                    {isUser && <PersonOutlineIcon sx={{ mt: 1 }} />}
-                  </Stack>
-                )
-              })}
-
-              {sendMessageMutation.isPending && (
-                <Stack direction="row" spacing={1.5} alignItems="center">
-                  <SmartToyOutlinedIcon color="primary" />
-
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1,
-                    }}
-                  >
-                    <CircularProgress size={16} />
-                    <Typography variant="body2" color="text.secondary">
-                      Analisando documentos...
-                    </Typography>
-                  </Paper>
-                </Stack>
-              )}
-            </Stack>
-          </Box>
-
-          {/* Error */}
-          {sendMessageMutation.isError && (
-            <Alert
-              severity="error"
-              sx={{ width: '100%', maxWidth: 800, mx: 'auto', mb: 2 }}
-            >
-              Não foi possível enviar sua mensagem. Tente novamente.
-            </Alert>
-          )}
-
-          {/* Input */}
-          <Box sx={{ width: '100%', maxWidth: 800, mx: 'auto' }}>
-            <Paper
-              variant="outlined"
+          {messages.length === 0 && (
+            <Stack
               sx={{
-                display: 'flex',
+                gap: 1,
                 alignItems: 'center',
-                p: 1,
-                borderRadius: 3,
+                mt: 8,
+                textAlign: 'center',
               }}
             >
-              <TextField
-                fullWidth
-                multiline
-                maxRows={4}
-                placeholder="Pergunte alguma coisa sobre seus documentos..."
-                value={question}
-                onChange={(event) => setQuestion(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    handleSubmit()
-                  }
-                }}
-                variant="standard"
-                slotProps={{
-                  input: {
-                    disableUnderline: true,
-                  },
-                }}
-                sx={{ px: 2 }}
+              <AutoAwesomeOutlinedIcon
+                sx={{ fontSize: 36, color: 'primary.main' }}
               />
 
-              <IconButton
-                color="primary"
-                disabled={!question.trim() || sendMessageMutation.isPending}
-                onClick={handleSubmit}
-              >
-                <SendIcon />
-              </IconButton>
-            </Paper>
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Como posso ajudar?
+              </Typography>
 
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: 'block', textAlign: 'center', mt: 1 }}
+              <Typography color="text.secondary">
+                Faça uma pergunta sobre os documentos desta conversa.
+              </Typography>
+            </Stack>
+          )}
+
+          {messages.map((message) => {
+            const isUser = message.role === 'USER'
+
+            return (
+              <Stack
+                key={message.id}
+                direction="row"
+                sx={{
+                  gap: 1.5,
+                  justifyContent: isUser ? 'flex-end' : 'flex-start',
+                  alignItems: 'flex-start',
+                }}
+              >
+                {!isUser && (
+                  <Avatar
+                    sx={{
+                      bgcolor: 'primary.light',
+                      color: 'primary.main',
+                      width: 34,
+                      height: 34,
+                    }}
+                  >
+                    <AutoAwesomeOutlinedIcon fontSize="small" />
+                  </Avatar>
+                )}
+
+                <Box
+                  sx={{
+                    maxWidth: '80%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: 2,
+                      borderRadius: 2,
+                      bgcolor: isUser ? 'primary.main' : 'background.paper',
+                      color: isUser ? 'primary.contrastText' : 'text.primary',
+                      border: isUser ? 'none' : '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <Typography
+                      variant="body1"
+                      sx={{
+                        whiteSpace: 'pre-wrap',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {message.content}
+                    </Typography>
+                  </Paper>
+
+                  {!isUser && renderSources(message.sources)}
+                </Box>
+
+                {isUser && (
+                  <Avatar
+                    sx={{
+                      bgcolor: 'action.selected',
+                      color: 'text.secondary',
+                      width: 34,
+                      height: 34,
+                    }}
+                  >
+                    <PersonOutlineOutlinedIcon fontSize="small" />
+                  </Avatar>
+                )}
+              </Stack>
+            )
+          })}
+
+          {sendMessage.isPending && (
+            <Stack
+              direction="row"
+              sx={{
+                gap: 1.5,
+                alignItems: 'center',
+              }}
             >
-              A IA pode cometer erros. Confira as informações nos documentos.
-            </Typography>
-          </Box>
-        </>
-      )}
+              <Avatar
+                sx={{
+                  bgcolor: 'primary.light',
+                  color: 'primary.main',
+                  width: 34,
+                  height: 34,
+                }}
+              >
+                <AutoAwesomeOutlinedIcon fontSize="small" />
+              </Avatar>
+
+              <Typography color="text.secondary" variant="body2">
+                Analisando documentos...
+              </Typography>
+
+              <CircularProgress size={16} />
+            </Stack>
+          )}
+
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </Box>
+
+      {/* Campo de mensagem */}
+      <Box
+        sx={{
+          px: { xs: 2, md: 4 },
+          pb: 3,
+          pt: 1,
+        }}
+      >
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
+          sx={{
+            maxWidth: 850,
+            width: '100%',
+            mx: 'auto',
+          }}
+        >
+          <Paper
+            variant="outlined"
+            sx={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              p: 1,
+              borderRadius: 3,
+              gap: 1,
+            }}
+          >
+            <TextField
+              fullWidth
+              multiline
+              maxRows={4}
+              placeholder="Pergunte alguma coisa sobre seus documentos..."
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              disabled={sendMessage.isPending}
+              variant="standard"
+              slotProps={{
+                input: {
+                  disableUnderline: true,
+                },
+              }}
+              sx={{ px: 1 }}
+            />
+
+            <IconButton
+              type="submit"
+              color="primary"
+              disabled={!question.trim() || sendMessage.isPending}
+              sx={{
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                '&:hover': {
+                  bgcolor: 'primary.dark',
+                },
+                '&.Mui-disabled': {
+                  bgcolor: 'action.disabledBackground',
+                },
+              }}
+            >
+              <SendIcon />
+            </IconButton>
+          </Paper>
+
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{
+              display: 'block',
+              textAlign: 'center',
+              mt: 1,
+            }}
+          >
+            As respostas são geradas com base nos documentos selecionados.
+          </Typography>
+        </Box>
+      </Box>
     </Box>
   )
 }

@@ -7,10 +7,24 @@ export function ChatPage() {
     string | null
   >(null)
 
+  function handleConversationCreated(conversationId: string) {
+    setActiveConversationId(conversationId)
+  }
+
+  function handleConversationSelected(conversationId: string) {
+    setActiveConversationId(conversationId)
+  }
+
+  function handleNewConversation() {
+    setActiveConversationId(null)
+  }
+
   return (
     <ChatLayout
       activeConversationId={activeConversationId}
-      onConversationCreated={setActiveConversationId}
+      onConversationCreated={handleConversationCreated}
+      onConversationSelected={handleConversationSelected}
+      onNewConversation={handleNewConversation}
     >
       <ChatPanel conversationId={activeConversationId} />
     </ChatLayout>
