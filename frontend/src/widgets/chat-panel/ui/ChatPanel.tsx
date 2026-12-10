@@ -10,11 +10,13 @@ import {
   Stack,
   TextField,
   Typography,
+  Chip,
 } from '@mui/material'
 
 import SendIcon from '@mui/icons-material/Send'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 
 import { useConversation } from '../../../features/get-conversation'
 import { useSendMessage } from '../../../features/send-message'
@@ -102,7 +104,7 @@ export function ChatPanel({ conversationId }: ChatPanelProps) {
 
       setMessages((previous) => [...previous, assistantMessage])
     } catch {
-      setError('Não foi possível enviar sua mensagem. Tente novamente.')
+      setError('Não foi possível gerar uma resposta. Tente novamente.')
       setQuestion(trimmedQuestion)
     }
   }
@@ -233,6 +235,8 @@ export function ChatPanel({ conversationId }: ChatPanelProps) {
     )
   }
 
+  const conversationDocuments = conversation?.documents ?? []
+
   return (
     <Box
       sx={{
@@ -243,6 +247,53 @@ export function ChatPanel({ conversationId }: ChatPanelProps) {
         height: '100vh',
       }}
     >
+      {/* Cabeçalho da conversa */}
+      <Box
+        sx={{
+          px: { xs: 2, md: 4 },
+          py: 2,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: 850,
+            width: '100%',
+            mx: 'auto',
+          }}
+        >
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+            {conversation?.title || 'Nova conversa'}
+          </Typography>
+
+          <Stack
+            direction="row"
+            sx={{
+              gap: 1,
+              mt: 1,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              Documentos:
+            </Typography>
+
+            {conversationDocuments.map(({ document }) => (
+              <Chip
+                key={document.id}
+                icon={<DescriptionOutlinedIcon />}
+                label={document.fileName}
+                size="small"
+                variant="outlined"
+                sx={{ maxWidth: 240 }}
+              />
+            ))}
+          </Stack>
+        </Box>
+      </Box>
       {/* Mensagens */}
       <Box
         sx={{
