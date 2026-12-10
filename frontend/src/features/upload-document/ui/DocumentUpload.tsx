@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Alert, Button, CircularProgress, Stack } from '@mui/material'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
-
+import { useQueryClient } from '@tanstack/react-query'
+import { DOCUMENTS_QUERY_KEY } from '../../get-documents'
 import { uploadDocument } from '../api/upload-document'
 import type { Document } from '../../../entities/document'
 
@@ -13,14 +14,20 @@ interface DocumentUploadProps {
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 
 export function DocumentUpload({ onSuccess }: DocumentUploadProps) {
+  const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const mutation = useMutation({
     mutationFn: uploadDocument,
-    onSuccess,
-  })
+    onSuccess: (document) => {
+      queryClient.invalidateQueries({
+        queryKey: DOCUMENTS_QUERY_KEY,
+      })
 
+      onSuccess?.(document)
+    },
+  })
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
 

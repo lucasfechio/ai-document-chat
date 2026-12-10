@@ -1,94 +1,165 @@
-import { useState } from 'react'
-
 import {
+  Alert,
   Box,
+  CircularProgress,
   Divider,
   List,
   ListItemButton,
+  ListItemIcon,
   ListItemText,
+  Stack,
   Typography,
 } from '@mui/material'
+import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 
-import type { Document } from '../../../entities/document'
+import { useDocuments } from '../../../features/get-documents'
 import { DocumentUpload } from '../../../features/upload-document'
 
 export function AppSidebar() {
-  const [documents, setDocuments] = useState<Document[]>([])
-
-  function handleDocumentUpload(document: Document) {
-    setDocuments((current) => [...current, document])
-  }
+  const { data: documents = [], isLoading, isError } = useDocuments()
 
   return (
     <Box
+      component="aside"
       sx={{
         width: 280,
-        height: '100vh',
+        minWidth: 280,
+        height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        bgcolor: '#FFFFFF',
-        borderRight: '1px solid #E5E7EB',
-        p: 2,
+        borderRight: 1,
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
       }}
     >
-      <Box sx={{ p: 1, mb: 3 }}>
+      {/* Header */}
+      <Box sx={{ p: 2.5 }}>
         <Typography variant="h6" sx={{ fontWeight: 700 }}>
           AI Document Chat
         </Typography>
-      </Box>
 
-      <DocumentUpload onSuccess={handleDocumentUpload} />
-
-      <Box sx={{ mt: 4 }}>
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ fontWeight: 600 }}
-        >
-          DOCUMENTOS
-        </Typography>
-
-        <List disablePadding sx={{ mt: 1 }}>
-          {documents.map((document) => (
-            <ListItemButton key={document.id} sx={{ borderRadius: 2 }}>
-              <ListItemText
-                primary={document.fileName}
-                secondary={`${document.totalPages} páginas`}
-                slotProps={{
-                  primary: {
-                    noWrap: true,
-                  },
-                }}
-              />
-            </ListItemButton>
-          ))}
-
-          {!documents.length && (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
-              Nenhum documento enviado.
-            </Typography>
-          )}
-        </List>
-      </Box>
-
-      <Box sx={{ mt: 4 }}>
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ fontWeight: 600 }}
-        >
-          HISTÓRICO
+        <Typography variant="body2" color="text.secondary">
+          Converse com seus documentos usando IA.
         </Typography>
       </Box>
 
-      <Box sx={{ mt: 'auto' }}>
-        <Divider />
+      <Divider />
 
-        <Box sx={{ pt: 2 }}>
-          <Typography variant="body2" color="text.secondary">
-            Assistente inteligente de documentos
+      {/* Upload */}
+      <Box sx={{ p: 2 }}>
+        <DocumentUpload />
+      </Box>
+
+      <Divider />
+
+      {/* Documents */}
+      <Box sx={{ px: 2, pt: 2, pb: 1 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            Meus documentos
           </Typography>
-        </Box>
+
+          <Typography variant="caption" color="text.secondary">
+            {documents.length}
+          </Typography>
+        </Stack>
+      </Box>
+
+      <Box sx={{ flex: 1, overflowY: 'auto', px: 1 }}>
+        {isLoading && (
+          <Stack
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              py: 4,
+            }}
+          >
+            <CircularProgress size={24} />
+          </Stack>
+        )}
+
+        {isError && (
+          <Alert severity="error" sx={{ m: 1 }}>
+            Não foi possível carregar os documentos.
+          </Alert>
+        )}
+
+        {!isLoading && !isError && documents.length === 0 && (
+          <Stack
+            spacing={1}
+            sx={{
+              py: 4,
+              px: 2,
+              textAlign: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <DescriptionOutlinedIcon
+              sx={{ fontSize: 36, color: 'text.disabled' }}
+            />
+
+            <Typography variant="body2" color="text.secondary">
+              Nenhum documento encontrado.
+            </Typography>
+
+            <Typography variant="caption" color="text.secondary">
+              Envie um PDF para começar.
+            </Typography>
+          </Stack>
+        )}
+
+        {!isLoading && !isError && documents.length > 0 && (
+          <List disablePadding>
+            {documents.map((document) => (
+              <ListItemButton
+                key={document.id}
+                sx={{
+                  borderRadius: 1,
+                  mb: 0.5,
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 36 }}>
+                  <InsertDriveFileOutlinedIcon
+                    fontSize="small"
+                    color="action"
+                  />
+                </ListItemIcon>
+
+                <ListItemText
+                  primary={document.fileName}
+                  secondary={`${document.chunks} chunks`}
+                  slotProps={{
+                    primary: {
+                      component: 'span',
+                      variant: 'body2',
+                      noWrap: true,
+                    },
+                    secondary: {
+                      component: 'span',
+                      variant: 'caption',
+                    },
+                  }}
+                />
+              </ListItemButton>
+            ))}
+          </List>
+        )}
+      </Box>
+
+      <Divider />
+
+      {/* Footer */}
+      <Box sx={{ p: 2 }}>
+        <Typography variant="caption" color="text.secondary">
+          AI Document Chat
+        </Typography>
       </Box>
     </Box>
   )

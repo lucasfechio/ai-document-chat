@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Param,
   Post,
   UploadedFile,
@@ -52,5 +53,10 @@ export class DocumentsController {
     @Body('question') question: string,
   ) {
     return this.retrievalService.search(documentId, question);
+  }
+
+  @Get()
+  async findAll() {
+    return this.documentsService.findAll();
   }
 }

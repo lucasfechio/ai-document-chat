@@ -108,4 +108,48 @@ export class DocumentsService {
       extractedTextLength: extractedText.length,
     };
   }
+
+  async findAll() {
+    const user = await this.prisma.user.findUnique({
+      where: {
+        email: 'development@ai-document-chat.com',
+      },
+    });
+
+    if (!user) {
+      return [];
+    }
+
+    const documents = await this.prisma.document.findMany({
+      where: {
+        userId: user.id,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      select: {
+        id: true,
+        fileName: true,
+        mimeType: true,
+        sizeBytes: true,
+        status: true,
+        createdAt: true,
+        _count: {
+          select: {
+            chunks: true,
+          },
+        },
+      },
+    });
+
+    return documents.map((document) => ({
+      id: document.id,
+      fileName: document.fileName,
+      mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes,
+      status: document.status,
+      createdAt: document.createdAt,
+      chunks: document._count.chunks,
+    }));
+  }
 }
